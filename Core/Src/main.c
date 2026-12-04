@@ -44,6 +44,15 @@ typedef struct
 #define PRINT_PERIOD_MS    500U            // how often to print status
 #define SPEED_LIMIT_KMH    25U             // above this speed KY011 turns red
 #define LED_BRIGHTNESS     999U            // KY011 PWM duty when on (0-999)
+
+/* KY039 heart-rate processing (100 samples/s from TIM2-triggered ADC) */
+#define HR_PLOT_MODE       0               // 1 = print only signal for Serial Plotter
+#define HR_SAT_LEVEL       4080U           // raw ADC at/above this = saturated (no finger / too dark)
+#define HR_NOFINGER_MS     1000U           // saturated this long -> "no finger"
+#define HR_MIN_AMP         3.0f            // smallest pulse (ADC counts) accepted as a beat; tune!
+#define HR_REFRACTORY_MS   300U            // ignore beats closer than this (max 200 bpm)
+#define HR_MAX_IBI_MS      1500U           // beats further apart are ignored (min 40 bpm)
+#define HR_TIMEOUT_MS      3000U           // no beat for 3 s -> bpm = 0
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -82,6 +91,11 @@ volatile uint32_t ky021_last_us = 0;       // TIM5 timestamp of last pulse
 volatile uint32_t ky021_period_us = 0;     // time for one revolution (us), 0 = unknown
 volatile uint32_t distance_mm = 0;         // total distance (adds circumference per pulse)
 volatile uint16_t ky039_raw = 0;           // latest heartbeat ADC value
+volatile int16_t  hr_signal = 0;           // pulse wave with baseline removed (ADC counts, ~0 centred)
+volatile int16_t  hr_threshold = 0;        // current beat-detection threshold (for plotting)
+volatile uint16_t hr_bpm = 0;              // heart rate, 0 = not measured yet
+volatile uint8_t  hr_finger = 0;           // 1 = finger detected (signal not saturated)
+volatile uint8_t  hr_new_sample = 0;       // set every ADC sample (used by plot mode)
 
 volatile uint8_t  ld2_on = 0;              // 1 while LD2 is flashing for a wheel pulse
 volatile uint32_t ld2_on_ms = 0;
@@ -153,12 +167,81 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
   }
 }
 
+/* KY039 signal processing, called for every ADC sample (100 Hz)
+ *  1. smooth the raw value (removes fast noise)
+ *  2. track a slow baseline and subtract it -> pulse wave centred on 0
+ *  3. adaptive threshold = half of recent pulse height
+ *  4. a beat = signal crossing above threshold; bpm = 60000 / time between beats
+ */
+static void hr_process(uint16_t raw)
+{
+  static uint8_t  init = 0, above = 0, hist_n = 0, hist_i = 0;
+  static float    smooth = 0.0f, baseline = 0.0f, envelope = 0.0f;
+  static uint32_t last_beat_ms = 0, sat_ms = 0;
+  static uint16_t hist[4];
+  uint32_t now = HAL_GetTick();
+
+  if (!init)
+  {
+    smooth = baseline = (float)raw;
+    sat_ms = now;
+    init = 1;
+  }
+
+  /* finger detection: a saturated (near 4095) signal means nothing useful */
+  if (raw < HR_SAT_LEVEL)
+    sat_ms = now;
+  hr_finger = ((now - sat_ms) < HR_NOFINGER_MS);
+
+  smooth   += 0.25f * ((float)raw - smooth);      // low-pass, ~4 sample time constant
+  baseline += 0.01f * (smooth - baseline);        // very slow average (~1 s)
+  float sig = smooth - baseline;
+
+  /* envelope follows the pulse height and slowly decays */
+  float mag = (sig > 0.0f) ? sig : -sig;
+  if (mag > envelope) envelope = mag;
+  else                envelope *= 0.995f;
+  float th = 0.5f * envelope;
+  if (th < HR_MIN_AMP) th = HR_MIN_AMP;
+
+  if (!above && sig > th && (now - last_beat_ms) > HR_REFRACTORY_MS)
+  {
+    above = 1;
+    uint32_t ibi = now - last_beat_ms;           // inter-beat interval
+    last_beat_ms = now;
+    if (hr_finger && ibi <= HR_MAX_IBI_MS)
+    {
+      hist[hist_i] = (uint16_t)(60000U / ibi);
+      hist_i = (hist_i + 1) % 4;
+      if (hist_n < 4) hist_n++;
+      uint32_t sum = 0;
+      for (uint8_t i = 0; i < hist_n; i++) sum += hist[i];
+      hr_bpm = (uint16_t)(sum / hist_n);         // average of last beats
+    }
+  }
+  else if (above && sig < 0.0f)
+  {
+    above = 0;
+  }
+
+  if (!hr_finger || (now - last_beat_ms) > HR_TIMEOUT_MS)
+  {
+    hr_bpm = 0;
+    hist_n = 0;
+  }
+
+  hr_signal    = (int16_t)sig;
+  hr_threshold = (int16_t)th;
+  hr_new_sample = 1;
+}
+
 /* KY039: called 100 times per second (ADC triggered by TIM2 TRGO) */
 void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 {
   if (hadc->Instance == ADC1)
   {
     ky039_raw = (uint16_t)HAL_ADC_GetValue(hadc);
+    hr_process(ky039_raw);
   }
 }
 
@@ -249,6 +332,15 @@ int main(void)
       ld2_on = 0;
     }
 
+#if HR_PLOT_MODE
+    /* --- Serial Plotter mode: "signal,threshold" every ADC sample --- */
+    if (hr_new_sample)
+    {
+      hr_new_sample = 0;
+      printf("%d,%d\r\n", hr_signal, hr_threshold);
+    }
+#endif
+
     /* --- periodic status print --- */
     static uint32_t last_print_ms = 0;
     if (now - last_print_ms >= PRINT_PERIOD_MS)
@@ -263,13 +355,20 @@ int main(void)
       __HAL_TIM_SET_COMPARE(&htim3, KY011_GREEN_CH, too_fast ? 0 : LED_BRIGHTNESS);
 
       uint32_t dist = distance_mm / 10000U;                       // 0.01 km units
-      printf("Wheel %u mm | Speed %lu.%lu km/h | Dist %lu.%02lu km | Rev %lu | LED %s | HR adc %u\r\n",
+#if !HR_PLOT_MODE
+      char hr_txt[24];
+      if (!hr_finger)       snprintf(hr_txt, sizeof(hr_txt), "--- (no finger)");
+      else if (hr_bpm == 0) snprintf(hr_txt, sizeof(hr_txt), "measuring...");
+      else                  snprintf(hr_txt, sizeof(hr_txt), "%u bpm", hr_bpm);
+
+      printf("Wheel %u mm | Speed %lu.%lu km/h | Dist %lu.%02lu km | Rev %lu | LED %s | HR %s (sig %d, raw %u)\r\n",
              wheel_circ_mm(),
              spd / 10, spd % 10,
              dist / 100, dist % 100,
              ky021_count,
              too_fast ? "RED" : "GREEN",
-             ky039_raw);
+             hr_txt, hr_signal, ky039_raw);
+#endif
     }
   }
   /* USER CODE END 3 */
