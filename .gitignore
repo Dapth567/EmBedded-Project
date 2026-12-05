@@ -11,3 +11,6 @@ Release/
 
 # IDE local settings
 .settings/language.settings.xml
+
+# STM32CubeIDE workspace metadata (when the workspace is this folder)
+.metadata/
