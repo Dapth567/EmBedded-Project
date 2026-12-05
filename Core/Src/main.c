@@ -69,7 +69,7 @@ typedef enum
 #define HR_TIMEOUT_MS      3000U           // no beat for 3 s -> bpm = 0
 
 /* USART1 link to ESP32-S3 (115200 8N1, one text line per message, ends with '\n') */
-#define LINK_TX_PERIOD_MS  1000U           // how often telemetry JSON is sent
+#define LINK_TX_PERIOD_MS  500U            // how often telemetry JSON is sent (ESP32 uploads the newest once per second)
 #define LINK_RX_BUF_LEN    64U             // longest command line accepted (incl. '\0')
 #define LINK_TX_BUF_LEN    160U            // longest line sent (incl. '\n')
 #define LINK_REPLY_WAIT_MS 20U             // max wait for previous TX before sending a reply
@@ -347,8 +347,9 @@ static void link_reply(const char *json)
   LINK_LOG("[LINK] -> %s\r\n", json);
 }
 
-/* Telemetry line, e.g.
- * {"spd":18.4,"dist":0.42,"rev":201,"bpm":96,"finger":1,"wheel":2105,"limit":25,"led":"GREEN","mode":"AUTO"} */
+/* Telemetry line; the ESP32 (esp32/BikeBridge) forwards it to Firebase /bike for web/index.html.
+ * Field names must match what the dashboard reads, e.g.
+ * {"speed":18.4,"dist":0.42,"rev":201,"wheel":2105,"bpm":96,"finger":1,"led":"GREEN","limit":25,"mode":"AUTO"} */
 static void link_send_telemetry(void)
 {
   static char line[LINK_TX_BUF_LEN];
@@ -357,14 +358,14 @@ static void link_send_telemetry(void)
   const char *led = apply_led(spd);
 
   snprintf(line, sizeof(line),
-           "{\"spd\":%lu.%lu,\"dist\":%lu.%02lu,\"rev\":%lu,\"bpm\":%u,\"finger\":%u,"
-           "\"wheel\":%u,\"limit\":%u,\"led\":\"%s\",\"mode\":\"%s\"}",
+           "{\"speed\":%lu.%lu,\"dist\":%lu.%02lu,\"rev\":%lu,\"wheel\":%u,\"bpm\":%u,\"finger\":%u,"
+           "\"led\":\"%s\",\"limit\":%u,\"mode\":\"%s\"}",
            spd / 10, spd % 10,
            dist / 100, dist % 100,
            ky021_count,
+           (unsigned)wheel_circ_mm(),
            (unsigned)hr_bpm, (unsigned)hr_finger,
-           (unsigned)wheel_circ_mm(), (unsigned)speed_limit_kmh,
-           led, led_mode_names[led_mode]);
+           led, (unsigned)speed_limit_kmh, led_mode_names[led_mode]);
   link_send(line, 0);                            // skip this round if still sending the last one
 }
 
@@ -667,6 +668,7 @@ int main(void)
       (void)led;
       (void)dist;
 #endif
+      /* the JSON line for the ESP32 / Firebase is sent by link_send_telemetry() above */
     }
   }
   /* USER CODE END 3 */
