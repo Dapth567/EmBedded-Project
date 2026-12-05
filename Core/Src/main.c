@@ -369,6 +369,14 @@ int main(void)
              too_fast ? "RED" : "GREEN",
              hr_txt, hr_signal, ky039_raw);
 #endif
+
+      /* --- one JSON line to the ESP32 (USART1 TX = PA9 / D8), which forwards it to Firebase --- */
+      char json[160];
+      int n = snprintf(json, sizeof(json),
+                       "{\"speed\":%lu.%lu,\"dist\":%lu.%02lu,\"rev\":%lu,\"wheel\":%u,\"bpm\":%u,\"finger\":%u,\"led\":\"%s\"}\n",
+                       spd / 10, spd % 10, dist / 100, dist % 100, ky021_count,
+                       wheel_circ_mm(), hr_bpm, hr_finger, too_fast ? "RED" : "GREEN");
+      HAL_UART_Transmit(&huart1, (uint8_t *)json, n, 50);
     }
   }
   /* USER CODE END 3 */

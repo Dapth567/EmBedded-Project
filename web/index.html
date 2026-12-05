@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Bike · แดชบอร์ดจักรยาน</title>
+<link rel="preload" as="font" type="font/woff2" crossorigin href="https://cdn.jsdelivr.net/npm/latex.css@1.14.0/fonts/LM-regular.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="https://cdn.jsdelivr.net/npm/latex.css@1.14.0/fonts/LM-bold.woff2">
+<style>
+  /* "LaTeX Thai": Latin Modern (LaTeX's default font) + Taviraj for the Thai glyphs Latin Modern lacks.
+     Thai is scaled to 90% and set one weight lighter so its body height and stroke weight sit with
+     Latin Modern (measured: LM x-height 0.45 em, Taviraj "ก" 0.56 em). */
+  @font-face { font-family: "LaTeX Thai"; font-weight: 400; font-display: swap; src: url("https://cdn.jsdelivr.net/npm/latex.css@1.14.0/fonts/LM-regular.woff2") format("woff2"); }
+  @font-face { font-family: "LaTeX Thai"; font-weight: 400; font-style: italic; font-display: swap; src: url("https://cdn.jsdelivr.net/npm/latex.css@1.14.0/fonts/LM-italic.woff2") format("woff2"); }
+  @font-face { font-family: "LaTeX Thai"; font-weight: 700; font-display: swap; src: url("https://cdn.jsdelivr.net/npm/latex.css@1.14.0/fonts/LM-bold.woff2") format("woff2"); }
+  @font-face { font-family: "LaTeX Thai"; font-weight: 400; font-display: swap; size-adjust: 90%; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; src: url("https://cdn.jsdelivr.net/fontsource/fonts/taviraj@latest/thai-300-normal.woff2") format("woff2"); }
+  @font-face { font-family: "LaTeX Thai"; font-weight: 400; font-style: italic; font-display: swap; size-adjust: 90%; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; src: url("https://cdn.jsdelivr.net/fontsource/fonts/taviraj@latest/thai-300-italic.woff2") format("woff2"); }
+  @font-face { font-family: "LaTeX Thai"; font-weight: 700; font-display: swap; size-adjust: 90%; unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; src: url("https://cdn.jsdelivr.net/fontsource/fonts/taviraj@latest/thai-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "LaTeX Mono"; font-weight: 400; font-display: swap; src: url("https://cdn.jsdelivr.net/npm/computer-modern@0.1.3/fonts/cmu-typewriter-text-500-roman.woff2") format("woff2"); }
+
+  :root {
+    --bg: #0b0f17;
+    --surface: #141a24;
+    --surface-2: #19202c;
+    --line: #263142;
+    --line-hi: #34425a;
+    --text: #e8edf3;
+    --muted: #93a0b2;
+    --speed: #d28e05;   /* road yellow: speed series + accents */
+    --heart: #e24d8b;   /* heart-rate series */
+    --good: #0aac23;    /* KY-011 green */
+    --bad: #dc3c3d;     /* KY-011 red */
+    --led: var(--good);
+    --c: var(--speed);  /* per-card accent */
+  }
+  body.over { --led: var(--bad); }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 520px at 85% -10%, #1c2740 0%, transparent 65%),
+      radial-gradient(700px 420px at -10% 110%, #2a1c0c 0%, transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font: 400 16px/1.55 "LaTeX Thai", "Taviraj", serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  em { font-style: italic; color: var(--muted); font-weight: 400; }
+  .tt { font-family: "LaTeX Mono", ui-monospace, monospace; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 22px 30px; }
+
+  /* ---------- header ---------- */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 24px 0 16px; }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .brand svg { width: 68px; height: 44px; color: var(--speed); flex: none; }
+  .brand h1 { margin: 0; font-size: 30px; font-weight: 700; line-height: 1; letter-spacing: .1em; }
+  .brand h1 span { color: var(--speed); }
+  .brand p { margin: 6px 0 0; font-size: 16px; }
+  .conn { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 14px; }
+  .pill { display: inline-flex; align-items: center; gap: 9px; padding: 6px 16px; border-radius: 99px; border: 1px solid var(--line); background: rgba(20, 26, 36, .8); backdrop-filter: blur(6px); font-size: 15px; }
+  .pill b { font-weight: 700; }
+  .pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .pill.live i { background: var(--good); animation: ping 1.8s infinite; }
+  .pill.demo i { background: var(--speed); }
+  .pill.connecting i { animation: blink 1s infinite; }
+  .pill.stale i, .pill.error i { background: var(--bad); }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(10, 172, 35, .7); } 100% { box-shadow: 0 0 0 9px rgba(10, 172, 35, 0); } }
+  @keyframes blink { 50% { opacity: .3; } }
+  .lane { height: 4px; border-radius: 2px; margin-bottom: 18px; opacity: .85; background: repeating-linear-gradient(90deg, var(--speed) 0 38px, transparent 38px 62px); }
+  .demo-note { margin: 0 0 6px; padding: 10px 16px; border-radius: 12px; font-size: 15px; border: 1px dashed color-mix(in srgb, var(--speed) 65%, transparent); background: color-mix(in srgb, var(--speed) 9%, transparent); }
+
+  /* ---------- LaTeX-style section headings ---------- */
+  .sec { display: flex; align-items: baseline; gap: 14px; margin: 30px 0 14px; font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .sec .n { color: var(--speed); font-variant-numeric: tabular-nums; }
+  .sec em { font-size: 17px; }
+  .sec::after { content: ""; flex: 1; height: 1px; align-self: center; background: linear-gradient(90deg, var(--line-hi), transparent); }
+
+  /* ---------- layout ---------- */
+  .hero { display: grid; grid-template-columns: minmax(300px, 1fr) 1.75fr; gap: 18px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 1000px) { .hero { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 720px) { .charts { grid-template-columns: 1fr; } }
+  @media (max-width: 520px) { .stats { grid-template-columns: 1fr; } .brand h1 { font-size: 24px; } }
+
+  .card { position: relative; margin: 0; background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; box-shadow: 0 10px 30px -18px rgba(0, 0, 0, .8); transition: border-color .2s; }
+  .card:hover { border-color: var(--line-hi); }
+  .card::before { content: ""; position: absolute; left: 18px; right: 18px; top: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--c), transparent 85%); opacity: .9; }
+  .card h2 { margin: 0 0 14px; display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; line-height: 1.25; }
+  .ico { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 10px; background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 32%, transparent); }
+  .ico svg { width: 17px; height: 17px; }
+  .value { font-size: 48px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; transition: opacity .3s; }
+  .value small { margin-left: 6px; font-size: 18px; font-weight: 400; color: var(--muted); }
+  .sub { margin-top: 12px; color: var(--muted); font-size: 15px; line-height: 1.45; }
+  .sub b { color: var(--text); }
+  .row { display: flex; align-items: center; gap: 16px; }
+  .stale .value { opacity: .4; }
+
+  /* ---------- speed gauge ---------- */
+  .gauge { display: flex; flex-direction: column; text-align: center; }
+  .gauge h2 { justify-content: center; }
+  .gauge svg { width: 100%; max-width: 330px; margin: 0 auto; display: block; }
+  .gauge .value { font-size: 76px; margin-top: -4px; }
+  .mini { margin-top: auto; padding-top: 14px; display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+  .mini div { padding: 2px 8px; font-size: 14.5px; color: var(--muted); }
+  .mini div + div { border-left: 1px solid var(--line); }
+  .mini b { display: block; font-size: 20px; color: var(--text); }
+  .arc { fill: none; stroke-width: 14; }
+  .arc.track { stroke: #222b3a; stroke-linecap: round; }
+  .arc.red { stroke: var(--bad); opacity: .35; }
+  .arc.val { stroke: var(--speed); transition: stroke .3s; }
+  .over .arc.val { stroke: var(--bad); }
+  .tick { stroke: #3a4558; stroke-width: 1.5; }
+  .tick.major { stroke: var(--muted); stroke-width: 2; }
+  .tick-label { fill: var(--muted); font-size: 12px; }
+  #needle line { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
+
+  /* ---------- riding scene ---------- */
+  .scene { padding: 0; overflow: hidden; min-height: 290px; }
+  .scene::before { z-index: 1; }
+  .scene svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .beam-a { stop-color: var(--led); stop-opacity: .32; }
+  .beam-b { stop-color: var(--led); stop-opacity: 0; }
+  .lamp { fill: var(--led); }
+  .anno path { fill: none; stroke: rgba(232, 237, 243, .55); stroke-width: 1; }
+  .anno circle { fill: var(--text); }
+  .anno text { fill: var(--text); font-size: 14px; paint-order: stroke; stroke: #0b1020; stroke-width: 4px; stroke-linejoin: round; } /* dark halo keeps labels readable over lamp glow */
+  .anno tspan.k { font-family: "LaTeX Mono", ui-monospace, monospace; font-size: 13px; fill: #f2c04a; }
+  .scene-tag { position: absolute; left: 16px; top: 14px; padding: 4px 12px; border-radius: 99px; font-size: 13px; background: rgba(11, 15, 23, .6); border: 1px solid var(--line); backdrop-filter: blur(4px); }
+
+  /* ---------- heart + led ---------- */
+  .heart { width: 52px; height: 52px; flex: none; fill: var(--heart); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--heart) 60%, transparent)); animation: beat var(--beat, 1s) infinite; }
+  .heart.idle { animation: none; opacity: .35; filter: none; }
+  @keyframes beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.18); } 30% { transform: scale(.95); } 45% { transform: scale(1.08); } }
+  .bulb { width: 52px; height: 52px; flex: none; border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .7) 0, var(--led) 42%); box-shadow: 0 0 22px var(--led), 0 0 54px color-mix(in srgb, var(--led) 45%, transparent); transition: background .3s, box-shadow .3s; }
+  .led-state { font-size: 21px; font-weight: 700; line-height: 1.2; }
+  .led-en { font-size: 15px; }
+
+  /* ---------- charts as LaTeX figures ---------- */
+  .plot { position: relative; }
+  .plot svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+  figcaption { margin-top: 8px; text-align: center; font-size: 15px; line-height: 1.45; }
+  figcaption b { margin-right: 4px; }
+  .grid { stroke: #222b3a; stroke-width: 1; }
+  .axis { fill: var(--muted); font-size: 12.5px; }
+  .limit { stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 5 5; }
+  .cross { stroke: var(--muted); stroke-width: 1; }
+  .ring { stroke: var(--surface); stroke-width: 2; }
+  .end-label { fill: var(--text); font-size: 13px; font-weight: 700; }
+  .empty { fill: var(--muted); font-size: 15px; }
+  .tip { position: absolute; top: 4px; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; white-space: nowrap; pointer-events: none; font-size: 14px; background: rgba(11, 15, 23, .92); border: 1px solid var(--line-hi); box-shadow: 0 6px 18px -8px #000; }
+
+  /* ---------- footer ---------- */
+  .flow { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  .chip { padding: 3px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; color: var(--text); }
+  .chip.hw { border-color: color-mix(in srgb, var(--speed) 55%, transparent); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .heart, .pill i { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 66 42" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="13" cy="28" r="11"/><circle cx="53" cy="28" r="11"/>
+        <path d="M13 28 30 28 24 10M22 12h20M30 28 44 12 53 28M44 12l-2-6h6M20 7h8"/>
+      </svg>
+      <div>
+        <h1>SMART <span>BIKE</span></h1>
+        <p>แดชบอร์ดจักรยานอัจฉริยะ <em>Smart cycling dashboard</em></p>
+      </div>
+    </div>
+    <div class="conn">
+      <span id="pill" class="pill connecting" role="status"><i></i><b id="pillText">กำลังเชื่อมต่อ</b><em id="pillEn">connecting</em></span>
+      <span>อัปเดต <span id="updated" class="tt">--:--:--</span></span>
+    </div>
+  </header>
+  <div class="lane" aria-hidden="true"></div>
+  <p id="demoNote" class="demo-note" hidden><b>โหมดสาธิต</b> — ยังไม่ได้เชื่อม Firebase ตัวเลขทั้งหมดเป็นข้อมูลจำลอง <em>Demo mode: all values are simulated</em></p>
+
+  <main>
+    <h3 class="sec"><span class="n">1</span>การปั่น <em>The ride</em></h3>
+    <section class="hero">
+      <!-- speed gauge (KY-021) -->
+      <article class="card gauge">
+        <h2>ความเร็ว <em>Speed</em></h2>
+        <svg viewBox="0 0 240 140" role="img" aria-label="มาตรวัดความเร็ว · Speedometer">
+          <path class="arc track" d="M25 125A95 95 0 0 1 215 125" pathLength="100"/>
+          <path class="arc red" id="redArc" d="M25 125A95 95 0 0 1 215 125" pathLength="100"/>
+          <path class="arc val" id="valArc" d="M25 125A95 95 0 0 1 215 125" pathLength="100" stroke-dasharray="0 100"/>
+          <g id="ticks"></g>
+          <g id="needle"><line x1="120" y1="125" x2="120" y2="46"/></g>
+          <circle cx="120" cy="125" r="8" style="fill: var(--text)"/>
+          <circle cx="120" cy="125" r="3" style="fill: var(--surface)"/>
+        </svg>
+        <div class="value"><span id="speed">0.0</span><small>km/h</small></div>
+        <div class="mini">
+          <div>สูงสุด <em>max</em><b><span id="maxSpeed">0.0</span> km/h</b></div>
+          <div>ขีดจำกัด <em>limit</em><b><span id="limitTxt">25</span> km/h</b></div>
+        </div>
+      </article>
+
+      <!-- animated ride scene: wheels roll at the real speed, lamp = KY-011 colour -->
+      <article class="card scene" aria-hidden="true" style="--c: var(--led)">
+        <svg viewBox="0 -40 640 300" preserveAspectRatio="xMidYMax slice">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070b14"/><stop offset="1" stop-color="#1b2542"/></linearGradient>
+            <radialGradient id="lampGlow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".5"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+            <linearGradient id="beam" x1="0" x2="1"><stop offset="0" class="beam-a"/><stop offset="1" class="beam-b"/></linearGradient>
+            <filter id="glow" x="-2" y="-2" width="5" height="5"><feGaussianBlur stdDeviation="3.5"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            <g id="post" fill="none" stroke="#2c3546" stroke-width="4" stroke-linecap="round">
+              <path d="M0 232V128q0-12 12-12h12"/>
+              <circle cx="26" cy="120" r="46" fill="url(#lampGlow)" stroke="none"/>
+              <circle cx="26" cy="120" r="4" fill="#ffd27a" stroke="none"/>
+            </g>
+          </defs>
+          <rect x="-200" y="-40" width="1040" height="300" fill="url(#sky)"/>
+          <g fill="#fff" opacity=".55">
+            <circle cx="40" cy="-20" r="1.2"/><circle cx="120" cy="12" r="1"/><circle cx="200" cy="-28" r="1.4"/><circle cx="300" cy="2" r="1"/>
+            <circle cx="380" cy="-18" r="1.2"/><circle cx="460" cy="26" r="1"/><circle cx="610" cy="-12" r="1.3"/><circle cx="90" cy="60" r="1"/>
+            <circle cx="250" cy="42" r="1.1"/><circle cx="430" cy="-30" r="1"/><circle cx="600" cy="70" r="1"/>
+          </g>
+          <circle cx="560" cy="8" r="17" fill="#ece6d2"/><circle cx="569" cy="2" r="16" fill="#0a0f1c"/>
+          <g id="hills" fill="#111a2e">
+            <path d="M0 200C80 150 160 150 240 185S400 140 480 175S600 190 640 200V232H0Z"/>
+            <path d="M0 200C80 150 160 150 240 185S400 140 480 175S600 190 640 200V232H0Z" transform="translate(640 0)"/>
+          </g>
+          <g id="posts"><use href="#post" x="60"/><use href="#post" x="300"/><use href="#post" x="540"/><use href="#post" x="780"/></g>
+          <rect x="-200" y="232" width="1040" height="40" fill="#1b1f27"/>
+          <line x1="-200" x2="840" y1="233" y2="233" stroke="#3a4250" stroke-width="2"/>
+          <line id="dash" x1="-200" x2="840" y1="248" y2="248" stroke="#d28e05" stroke-width="3" stroke-dasharray="30 24"/>
+          <polygon points="402,108 840,150 840,232 402,122" fill="url(#beam)"/>
+
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <polyline id="legFar" stroke="#2f3846" stroke-width="9"/>
+            <g transform="translate(250 187)">
+              <circle r="43" stroke="#cfd6df" stroke-width="5"/>
+              <circle r="38" stroke="#5b6677" stroke-width="2"/>
+              <g id="spokesR" stroke="#5b6677" stroke-width="1.2"></g>
+              <circle r="4" fill="#cfd6df" stroke="none"/>
+            </g>
+            <g transform="translate(390 187)">
+              <circle r="43" stroke="#cfd6df" stroke-width="5"/>
+              <circle r="38" stroke="#5b6677" stroke-width="2"/>
+              <g id="spokesF" stroke="#5b6677" stroke-width="1.2"></g>
+              <circle r="4" fill="#cfd6df" stroke="none"/>
+            </g>
+            <rect x="262" y="180" width="13" height="7" rx="2" fill="#8d99ab" stroke="none"/>
+            <path d="M250 187L308 190L290 120ZM287 124L372 118M308 190L377 138M372 118L377 138L390 187" stroke="#e6edf3" stroke-width="5"/>
+            <path d="M372 118l6-12 14 2q8 2 6 12" stroke="#cfd6df" stroke-width="4"/>
+            <path d="M274 113h28" stroke="#cfd6df" stroke-width="6"/>
+            <circle cx="308" cy="190" r="10" stroke="#8d99ab" stroke-width="3"/>
+            <g transform="translate(308 190)"><g id="crank"><line y1="-18" y2="18" stroke="#cfd6df" stroke-width="4"/></g></g>
+            <polyline id="legNear" stroke="#4a5568" stroke-width="9"/>
+            <line x1="290" y1="104" x2="348" y2="72" stroke="#d28e05" stroke-width="14"/>
+            <polyline points="346,74 372,92 394,108" stroke="#b07a10" stroke-width="7"/>
+            <circle cx="362" cy="56" r="10" fill="#d7dde5" stroke="none"/>
+            <path d="M350 54a13 12 0 0 1 25-4l-3 4z" fill="#d28e05" stroke="none"/>
+            <circle cx="400" cy="114" r="5" class="lamp" stroke="none" filter="url(#glow)"/>
+          </g>
+
+          <!-- TikZ-style callouts: where each sensor sits on the bike -->
+          <g class="anno">
+            <path d="M268 183 236 126H126"/><circle cx="268" cy="183" r="2.5"/>
+            <text x="236" y="120" text-anchor="end"><tspan class="k">KY-021</tspan> รีดสวิตช์</text>
+            <path d="M390 104 416 44H530"/><circle cx="390" cy="104" r="2.5"/>
+            <text x="420" y="38"><tspan class="k">KY-039</tspan> วัดชีพจร</text>
+            <path d="M404 112 450 80H556"/><circle cx="404" cy="112" r="2.5"/>
+            <text x="454" y="74"><tspan class="k">KY-011</tspan> ไฟเตือน</text>
+          </g>
+        </svg>
+        <span class="scene-tag tt" id="sceneTag">NIGHT RIDE</span>
+      </article>
+    </section>
+
+    <h3 class="sec"><span class="n">2</span>ค่าจากเซนเซอร์ <em>Sensor readings</em></h3>
+    <section class="stats">
+      <article class="card">
+        <h2><span class="ico"><svg viewBox="0 0 24 24" fill="none" style="stroke: var(--speed)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16"/></svg></span><span>ระยะทาง <em>Distance</em></span></h2>
+        <div class="value"><span id="dist">0.00</span><small>km</small></div>
+        <div class="sub">จากรอบล้อ <span class="tt">KY-021</span> <em>from wheel revolutions</em></div>
+      </article>
+
+      <article class="card">
+        <h2><span class="ico"><svg viewBox="0 0 24 24" fill="none" style="stroke: var(--speed)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/></svg></span><span>รอบล้อ <em>Wheel revs</em></span></h2>
+        <div class="value"><span id="rev">0</span><small>รอบ</small></div>
+        <div class="sub">ล้อ <b id="wheel">—</b></div>
+      </article>
+
+      <article class="card" style="--c: var(--heart)">
+        <h2><span class="ico"><svg viewBox="0 0 24 24" style="fill: var(--heart)" aria-hidden="true"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/></svg></span><span>อัตราการเต้นหัวใจ <em>Heart rate</em></span></h2>
+        <div class="row">
+          <svg id="heart" class="heart idle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/></svg>
+          <div class="value"><span id="bpm">--</span><small>BPM</small></div>
+        </div>
+        <div class="sub" id="hrStatus">วางนิ้วบนเซนเซอร์ <em>place a finger on KY-039</em></div>
+      </article>
+
+      <article class="card" style="--c: var(--led)">
+        <h2><span class="ico"><svg viewBox="0 0 24 24" fill="none" style="stroke: var(--led)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg></span><span>ไฟเตือน <span class="tt">KY-011</span></span></h2>
+        <div class="row">
+          <span class="bulb" aria-hidden="true"></span>
+          <div><div class="led-state" id="ledState">✓ ปกติ</div><em class="led-en" id="ledEn">normal speed</em></div>
+        </div>
+        <div class="sub">แดงเมื่อเร็วเกิน <b><span id="limitTxt2">25</span> km/h</b> <em>red above the limit</em></div>
+      </article>
+    </section>
+
+    <h3 class="sec"><span class="n">3</span>ข้อมูลย้อนหลัง <em>History</em></h3>
+    <section class="charts">
+      <figure class="card">
+        <div class="plot"><svg id="speedChart" viewBox="0 0 600 200" role="img" aria-label="กราฟความเร็วย้อนหลัง 2 นาที"></svg><div class="tip" hidden></div></div>
+        <figcaption><b>รูปที่ 1</b> ความเร็วย้อนหลัง 2 นาที (km/h) <em>Speed over the last two minutes</em></figcaption>
+      </figure>
+      <figure class="card" style="--c: var(--heart)">
+        <div class="plot"><svg id="bpmChart" viewBox="0 0 600 200" role="img" aria-label="กราฟชีพจรย้อนหลัง 2 นาที"></svg><div class="tip" hidden></div></div>
+        <figcaption><b>รูปที่ 2</b> ชีพจรย้อนหลัง 2 นาที (BPM) <em>Heart rate over the last two minutes</em></figcaption>
+      </figure>
+    </section>
+  </main>
+
+  <footer class="flow tt" aria-label="System overview">
+    <span class="chip hw">KY-021 Reed</span><span class="chip hw">KY-039 Pulse</span><span class="chip hw">KY-011 LED</span>
+    <span>→</span><span class="chip">NUCLEO-F411RE</span>
+    <span>UART →</span><span class="chip">ESP32-S3</span>
+    <span>WiFi →</span><span class="chip">Firebase</span>
+    <span>→</span><span class="chip">Web</span>
+  </footer>
+</div>
+
+<script>
+/* ===== ตั้งค่า / Config ===== */
+const DB_URL = "https://smart-bike-677f5-default-rtdb.asia-southeast1.firebasedatabase.app"; // Firebase Realtime Database URL (public; rules make it read-only)
+const DB_PATH = "bike";     // ESP32 writes the JSON here (format: web/README.md)
+const SPEED_LIMIT = 25;     // must match SPEED_LIMIT_KMH in Core/Src/main.c
+const GAUGE_MAX = 50;       // km/h at the right end of the gauge
+const STALE_MS = 10000;     // no new data this long -> "board offline"
+const WINDOW_MS = 120000;   // chart history window (2 min)
+const WHEELS = { 2105: "700x25c (road)", 2136: "700x28c (road)", 2068: "26x2.1 (MTB)", 2148: "27.5x2.1 (MTB)", 2288: "29x2.1 (MTB)" }; // = wheel_presets[] in main.c
+
+const $ = (id) => document.getElementById(id);
+const num = (v) => (Number.isFinite(+v) ? +v : 0);
+
+/* Merge one Firebase REST streaming event into the current /bike object */
+function applyEvent(state, type, path, data) {
+  if (path === "/") return type === "put" ? (data ?? {}) : { ...state, ...data };
+  const key = path.slice(1);
+  return key.includes("/") ? state : { ...state, [key]: data }; // shortcut: deeper paths ignored, /bike is flat
+}
+
+/* Data from the cloud is untrusted: coerce every field */
+function normalize(d) {
+  d = d && typeof d === "object" ? d : {};
+  return {
+    speed: Math.max(0, num(d.speed)),
+    dist: Math.max(0, num(d.dist)),
+    rev: Math.max(0, Math.round(num(d.rev))),
+    wheel: Math.round(num(d.wheel)),
+    bpm: Math.max(0, Math.round(num(d.bpm))),
+    finger: num(d.finger) > 0,
+    red: d.led === "RED",
+    t: num(d.t),
+  };
+}
+
+console.assert(num("23.4") === 23.4 && num(undefined) === 0 && num("abc") === 0, "num()");
+console.assert(applyEvent({ a: 1 }, "patch", "/", { b: 2 }).a === 1 && !("a" in applyEvent({ a: 1 }, "put", "/", { b: 2 }))
+  && applyEvent({}, "put", "/speed", 5).speed === 5 && applyEvent({ a: 1 }, "put", "/", null).a === undefined, "applyEvent()");
+console.assert(normalize(null).speed === 0 && normalize({ led: "RED", finger: "1" }).red && normalize({ finger: 1 }).finger, "normalize()");
+
+/* Thai text + italic English, the page's bilingual style */
+function setBi(id, th, en) {
+  const e = document.createElement("em");
+  e.textContent = en;
+  $(id).replaceChildren(th + " ", e);
+}
+
+/* ---------- static parts ---------- */
+$("limitTxt").textContent = $("limitTxt2").textContent = SPEED_LIMIT;
+(function buildGauge() {
+  let s = "";
+  for (let v = 0; v <= GAUGE_MAX; v += 5) {
+    const a = Math.PI * (1 + v / GAUGE_MAX), c = Math.cos(a), n = Math.sin(a), major = v % 10 === 0;
+    const r1 = major ? 75 : 80;
+    s += `<line class="tick${major ? " major" : ""}" x1="${120 + r1 * c}" y1="${125 + r1 * n}" x2="${120 + 86 * c}" y2="${125 + 86 * n}"/>`;
+    if (major) s += `<text class="tick-label" text-anchor="middle" x="${120 + 63 * c}" y="${129 + 63 * n}">${v}</text>`;
+  }
+  $("ticks").innerHTML = s;
+  const lim = (SPEED_LIMIT / GAUGE_MAX) * 100;
+  $("redArc").setAttribute("stroke-dasharray", `${100 - lim} 100`);
+  $("redArc").setAttribute("stroke-dashoffset", -lim);
+  for (const id of ["spokesR", "spokesF"]) {
+    let sp = "";
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 8;
+      sp += `<line x1="${-38 * Math.cos(a)}" y1="${-38 * Math.sin(a)}" x2="${38 * Math.cos(a)}" y2="${38 * Math.sin(a)}"/>`;
+    }
+    $(id).innerHTML = sp;
+  }
+  $("spokesR").innerHTML += `<circle cy="-33" r="3.5" fill="#dc3c3d" stroke="none"/>`; // wheel magnet that trips KY-021
+})();
+
+/* ---------- live values ---------- */
+let mode = "connecting", target = 0, maxSpeed = 0, lastAt = 0;
+const hist = [];
+
+function render(raw) {
+  const s = normalize(raw), now = Date.now();
+  lastAt = s.t || now; // shortcut: board time is Firebase server time vs this PC's clock; fine while both are NTP-synced
+  target = s.speed;
+  maxSpeed = Math.max(maxSpeed, s.speed);
+  $("speed").textContent = s.speed.toFixed(1);
+  $("maxSpeed").textContent = maxSpeed.toFixed(1);
+  $("dist").textContent = s.dist.toFixed(2);
+  $("rev").textContent = s.rev.toLocaleString("en-US");
+  $("wheel").textContent = s.wheel ? `${WHEELS[s.wheel] || "Custom"} · ${s.wheel} mm` : "—";
+  $("sceneTag").textContent = s.wheel ? `NIGHT RIDE · ${(WHEELS[s.wheel] || s.wheel + " mm").split(" ")[0]}` : "NIGHT RIDE";
+
+  const pulse = s.finger && s.bpm > 0;
+  $("bpm").textContent = pulse ? s.bpm : "--";
+  if (!s.finger) setBi("hrStatus", "วางนิ้วบนเซนเซอร์", "place a finger on KY-039");
+  else if (s.bpm) setBi("hrStatus", "จับชีพจรได้", "pulse detected");
+  else setBi("hrStatus", "กำลังวัด…", "measuring");
+  $("heart").classList.toggle("idle", !pulse);
+  if (pulse) $("heart").style.setProperty("--beat", (60 / s.bpm).toFixed(2) + "s");
+
+  document.body.classList.toggle("over", s.red);
+  $("ledState").textContent = s.red ? "⚠ เร็วเกินกำหนด" : "✓ ปกติ";
+  $("ledEn").textContent = s.red ? "over the speed limit" : "normal speed";
+  $("updated").textContent = new Date(now).toLocaleTimeString("en-GB");
+
+  hist.push({ at: now, speed: s.speed, bpm: pulse ? s.bpm : 0 });
+  while (hist.length && now - hist[0].at > WINDOW_MS) hist.shift();
+  drawCharts();
+}
+
+function setStatus(kind, th, en) {
+  $("pill").className = "pill " + kind;
+  $("pillText").textContent = th;
+  $("pillEn").textContent = en;
+}
+
+setInterval(() => {
+  if (mode === "live") {
+    const stale = Date.now() - lastAt > STALE_MS;
+    document.body.classList.toggle("stale", stale);
+    if (stale) { target = 0; setStatus("stale", "รอข้อมูลจากบอร์ด", "board offline"); }
+    else setStatus("live", "ออนไลน์", "live");
+  }
+  drawCharts(); // keep the time axis sliding
+}, 1000);
+
+/* ---------- Firebase (REST streaming, no SDK needed) ---------- */
+function connect() {
+  let state = {};
+  const es = new EventSource(`${DB_URL.replace(/\/+$/, "")}/${DB_PATH}.json`);
+  es.onopen = () => { mode = "live"; };
+  es.onerror = () => {
+    mode = "connecting";
+    if (es.readyState === EventSource.CLOSED) setStatus("error", "เชื่อมต่อไม่ได้", "connection failed");
+    else setStatus("connecting", "กำลังเชื่อมต่อใหม่", "reconnecting");
+  };
+  const onData = (type) => (e) => {
+    const { path, data } = JSON.parse(e.data);
+    state = applyEvent(state, type, path, data);
+    render(state);
+  };
+  es.addEventListener("put", onData("put"));
+  es.addEventListener("patch", onData("patch"));
+  es.addEventListener("cancel", () => { es.close(); mode = "error"; setStatus("error", "ไม่มีสิทธิ์อ่าน", "check Firebase rules"); });
+}
+
+/* ---------- demo mode: simulated ride, same JSON shape as the ESP32 ---------- */
+function startDemo() {
+  mode = "demo";
+  setStatus("demo", "โหมดสาธิต", "demo");
+  $("demoNote").hidden = false;
+  const wheel = 2105;
+  let dist = 0, t = 0;
+  setInterval(() => {
+    t += 0.5;
+    const speed = Math.round(Math.max(0, 21 + 7 * Math.sin(t / 9) + 3 * Math.sin(t / 2.7) + (Math.random() - 0.5) * 1.5) * 10) / 10;
+    dist += (speed / 3600) * 0.5;
+    const finger = t % 60 < 54; // lift the finger for 6 s every minute
+    const bpm = finger && t % 60 > 3 ? Math.round(88 + speed * 2.2 + 3 * Math.sin(t / 4)) : 0;
+    render({ speed, dist, rev: Math.floor((dist * 1e6) / wheel), wheel, bpm, finger: +finger, led: speed > SPEED_LIMIT ? "RED" : "GREEN", t: Date.now() });
+  }, 500); // = PRINT_PERIOD_MS in main.c
+}
+
+/* ---------- charts ---------- */
+const charts = {
+  speed: { svg: $("speedChart"), color: "var(--speed)", unit: "km/h", digits: 1, lo: 0, hi: (m) => Math.max(40, Math.ceil((m * 1.15) / 10) * 10), limit: SPEED_LIMIT },
+  bpm: { svg: $("bpmChart"), color: "var(--heart)", unit: "BPM", digits: 0, lo: 40, hi: () => 200, gap: true }, // 40-200 = firmware's valid range
+};
+for (const c of Object.values(charts)) {
+  c.tip = c.svg.nextElementSibling;
+  c.hover = null;
+  c.svg.addEventListener("pointermove", (e) => {
+    const r = c.svg.getBoundingClientRect();
+    c.hover = ((e.clientX - r.left) / r.width) * 600;
+    drawCharts();
+  });
+  c.svg.addEventListener("pointerleave", () => { c.hover = null; drawCharts(); });
+}
+
+function drawChart(key) {
+  const c = charts[key], W = 600, H = 200, L = 40, R = 14, T = 12, B = 26, now = Date.now();
+  const hi = c.hi(Math.max(0, ...hist.map((p) => p[key])));
+  const x = (at) => L + (1 - (now - at) / WINDOW_MS) * (W - L - R);
+  const y = (v) => T + (1 - (Math.min(Math.max(v, c.lo), hi) - c.lo) / (hi - c.lo)) * (H - T - B);
+  const ok = (v) => !(c.gap && !v);
+  let s = "";
+  for (let i = 0; i <= 4; i++) {
+    const v = c.lo + ((hi - c.lo) * i) / 4, yy = y(v);
+    s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text class="axis" x="${L - 8}" y="${yy + 4}" text-anchor="end">${Math.round(v)}</text>`;
+  }
+  [["−2 นาที", 0, "start"], ["−1 นาที", 0.5, "middle"], ["ตอนนี้", 1, "end"]].forEach(([t, f, a]) => {
+    s += `<text class="axis" x="${L + f * (W - L - R)}" y="${H - 6}" text-anchor="${a}">${t}</text>`;
+  });
+  if (c.limit) s += `<line class="limit" x1="${L}" x2="${W - R}" y1="${y(c.limit)}" y2="${y(c.limit)}"/><text class="axis" x="${L + 6}" y="${y(c.limit) - 6}">limit ${c.limit} km/h</text>`;
+
+  let d = "", pen = false, last = null;
+  for (const p of hist) {
+    if (!ok(p[key])) { pen = false; continue; }
+    d += `${pen ? "L" : "M"}${x(p.at).toFixed(1)} ${y(p[key]).toFixed(1)}`;
+    pen = true; last = p;
+  }
+  if (d) s += `<path d="${d}" fill="none" style="stroke: ${c.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if (last && c.hover == null) {
+    s += `<circle class="ring" cx="${x(last.at)}" cy="${y(last[key])}" r="4.5" style="fill: ${c.color}"/>`;
+    s += `<text class="end-label" x="${x(last.at) - 10}" y="${y(last[key]) - 10}" text-anchor="end">${last[key].toFixed(c.digits)}</text>`;
+  }
+  if (!hist.length) s += `<text class="empty" x="${W / 2}" y="${H / 2}" text-anchor="middle">รอข้อมูล · waiting for data</text>`;
+
+  if (c.hover != null && hist.length) {
+    const p = hist.reduce((a, b) => (Math.abs(x(b.at) - c.hover) < Math.abs(x(a.at) - c.hover) ? b : a));
+    const px = x(p.at), v = p[key];
+    s += `<line class="cross" x1="${px}" x2="${px}" y1="${T}" y2="${H - B}"/>`;
+    if (ok(v)) s += `<circle class="ring" cx="${px}" cy="${y(v)}" r="5" style="fill: ${c.color}"/>`;
+    c.tip.textContent = `${new Date(p.at).toLocaleTimeString("en-GB")} — ${ok(v) ? v.toFixed(c.digits) + " " + c.unit : "ไม่มีค่า"}`;
+    c.tip.style.left = `${Math.min(Math.max((px / W) * 100, 18), 82)}%`;
+    c.tip.hidden = false;
+  } else c.tip.hidden = true;
+  c.svg.innerHTML = s;
+}
+function drawCharts() { drawChart("speed"); drawChart("bpm"); }
+
+/* ---------- animation: gauge needle, rolling wheels, pedalling legs ---------- */
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const HIP = [290, 104], BB = [308, 190], THIGH = 55, CRANK = 18, WHEEL_R = 43;
+function leg(px, py) { // two-bone IK: hip -> knee -> pedal, knee forward
+  const dx = px - HIP[0], dy = py - HIP[1], d = Math.min(Math.hypot(dx, dy), 2 * THIGH - 0.1);
+  const a = Math.atan2(dy, dx) - Math.acos(d / (2 * THIGH));
+  return `${HIP[0]},${HIP[1]} ${HIP[0] + THIGH * Math.cos(a)},${HIP[1] + THIGH * Math.sin(a)} ${px},${py}`;
+}
+let disp = 0, pos = 0, wheelA = 0, crankA = 30, prev = performance.now();
+function frame(t) {
+  const dt = Math.min((t - prev) / 1000, 0.1);
+  prev = t;
+  disp += (target - disp) * Math.min(1, dt * 3);
+  const g = Math.min(disp, GAUGE_MAX) / GAUGE_MAX;
+  $("valArc").setAttribute("stroke-dasharray", `${(g * 100).toFixed(2)} 100`);
+  $("needle").setAttribute("transform", `rotate(${(g * 180 - 90).toFixed(2)} 120 125)`);
+  if (!still) {
+    const step = disp * 8 * dt; // 8 px/s of road per km/h
+    const deg = (step / WHEEL_R) * (180 / Math.PI); // wheels roll without slipping
+    pos += step;
+    wheelA = (wheelA + deg) % 360;
+    crankA = (crankA + deg / 2.5) % 360; // gear ratio
+    $("spokesR").setAttribute("transform", `rotate(${wheelA})`);
+    $("spokesF").setAttribute("transform", `rotate(${wheelA})`);
+    $("crank").setAttribute("transform", `rotate(${crankA})`);
+    $("dash").setAttribute("stroke-dashoffset", (pos % 54).toFixed(1));
+    $("posts").setAttribute("transform", `translate(${-(pos % 240)} 0)`);
+    $("hills").setAttribute("transform", `translate(${-((pos * 0.15) % 640)} 0)`);
+  }
+  const c = (crankA * Math.PI) / 180, sx = CRANK * Math.sin(c), sy = CRANK * Math.cos(c);
+  $("legNear").setAttribute("points", leg(BB[0] - sx, BB[1] + sy));
+  $("legFar").setAttribute("points", leg(BB[0] + sx, BB[1] - sy));
+  requestAnimationFrame(frame);
+}
+
+/* ---------- start: ?demo forces demo mode (backup for the presentation) ---------- */
+if (!DB_URL || new URLSearchParams(location.search).has("demo")) startDemo();
+else connect();
+drawCharts();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

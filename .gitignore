@@ -11,3 +11,6 @@ Release/
 
 # IDE local settings
 .settings/language.settings.xml
+
+# ESP32 WiFi password + Firebase secret
+esp32/BikeBridge/secrets.h
