@@ -10,7 +10,7 @@ STM32 ──USART1 (PA9), JSON ทุก 500 ms──▶ ESP32-S3 ──WiFi, HT
 | ส่วน | ไฟล์ |
 |------|------|
 | STM32 ส่ง JSON | `Core/Src/main.c` (`link_send_telemetry()`) |
-| ESP32 ส่งต่อขึ้น Firebase | `esp32/BikeBridge/BikeBridge.ino` |
+| ESP32 ส่งต่อขึ้น Firebase / รับคำสั่งจาก `/cmd` | `esp32/BikeBridge/BikeBridge.ino` |
 | หน้าเว็บ | `web/index.html` |
 
 ## ค่าใช้จ่าย: ฟรี
@@ -45,7 +45,7 @@ STM32 ──USART1 (PA9), JSON ทุก 500 ms──▶ ESP32-S3 ──WiFi, HT
 |---|---|---|
 | PA9 (D8) USART1 TX | GPIO18 (RX) | ข้อมูลไป ESP32 |
 | GND | GND | **ต้องต่อกราวด์ร่วม** |
-| PA10 (D2) USART1 RX | GPIO17 (TX) | ไม่บังคับ ใช้ส่งคำสั่งกลับไป STM32 (ดู UART Protocol ใน README หลัก) |
+| PA10 (D2) USART1 RX | GPIO17 (TX) | คำสั่งจาก Firebase `/cmd` ไป STM32 (ดูหัวข้อ "ส่งคำสั่งไปบอร์ด") |
 
 ทั้งสองบอร์ดใช้ลอจิก 3.3V ต่อตรงได้ ไม่ต้องใช้ level shifter
 
@@ -67,6 +67,52 @@ STM32 ──USART1 (PA9), JSON ทุก 500 ms──▶ ESP32-S3 ──WiFi, HT
 ### วันพรีเซนต์
 - ใช้ hotspot มือถือ 2.4 GHz ทั้ง ESP32 และโน้ตบุ๊ก
 - ถ้าเน็ตล่ม เปิด `index.html?demo` เพื่อแสดงข้อมูลจำลองแทน
+
+## ส่งคำสั่งไปบอร์ด (`/cmd` → ESP32 → STM32)
+
+```
+Firebase /cmd ──ESP32 อ่านทุก 1 วิ──▶ ESP32 ตรวจคำสั่ง ──USART1──▶ STM32 ──คำตอบ──▶ ESP32 ──▶ Firebase /ack
+```
+
+เขียนคำสั่งลง `/cmd` ในรูปแบบนี้ `id` ต้องเปลี่ยนทุกครั้งที่สั่ง (ใช้เวลาปัจจุบันได้ เช่น `Date.now()`) ESP32 จะส่งเฉพาะคำสั่งที่ `id` ใหม่
+```json
+{ "c": "LED RED", "id": 1765000000000 }
+```
+
+| `c` | ผล |
+|---|---|
+| `PING` | ทดสอบการเชื่อมต่อ |
+| `RESET` | รีเซ็ตระยะทางและจำนวนรอบ |
+| `LIMIT 5` … `LIMIT 99` | ตั้ง speed limit (km/h) |
+| `WHEEL 1` … `WHEEL 5` | เลือกขนาดล้อ |
+| `LED AUTO` / `LED RED` / `LED GREEN` / `LED OFF` | โหมดไฟ KY-011 |
+
+ESP32 ตรวจคำสั่งก่อนส่ง ถ้าไม่ใช่คำสั่งในตาราง หรือค่าเกินช่วง จะไม่ส่งไป STM32
+คำตอบจะถูกเขียนลง `/ack`:
+```json
+{ "cmd": "LED RED", "reply": { "ack": "LED", "mode": "RED", "led": "RED" }, "t": 1765000000000 }
+```
+ถ้าคำสั่งผิด `reply` จะเป็น `{"err":"..."}` (เช่น `{"err":"rejected by ESP32"}`)
+
+**ทดสอบจาก PowerShell** (แก้ `<db>` และ `<secret>`) แล้วดู KY-011 เปลี่ยนเป็นสีแดงภายใน ~1–2 วินาที:
+```powershell
+$body = '{"c":"LED RED","id":' + [DateTimeOffset]::Now.ToUnixTimeMilliseconds() + '}'
+Invoke-RestMethod -Method Put -Uri "https://<db>/cmd.json?auth=<secret>" -Body $body
+Start-Sleep 3; Invoke-RestMethod -Uri "https://<db>/ack.json?auth=<secret>"
+```
+
+**ถ้าจะให้หน้าเว็บส่งคำสั่งเอง** (หน้าเว็บไม่มี secret) ต้องเปิดสิทธิ์เขียน `/cmd` และอ่าน `/ack` ในแท็บ Rules:
+```json
+{ "rules": {
+  "bike": { ".read": true, ".write": false },
+  "ack":  { ".read": true, ".write": false },
+  "cmd":  { ".read": false, ".write": true,
+            ".validate": "newData.child('c').isString() && newData.child('c').val().length <= 16 && newData.hasChild('id')" }
+} }
+```
+ใครที่รู้ URL ฐานข้อมูลจะส่งคำสั่งได้ แต่ ESP32 รับเฉพาะคำสั่งในตารางด้านบน จึงทำได้แค่เปลี่ยนไฟ ตั้ง limit เลือกล้อ หรือรีเซ็ตระยะทาง
+
+ไม่มีเน็ตก็ทดสอบได้: พิมพ์คำสั่งเดียวกันใน Serial Monitor ของ ESP32 (115200, **Newline**) ESP32 จะตรวจแล้วส่งต่อให้ STM32 เหมือนกัน
 
 ## รูปแบบข้อมูลที่ `/bike`
 

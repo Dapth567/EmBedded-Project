@@ -17,7 +17,7 @@ Final Project วิชา Embedded System Lab (Fall 2026)
 | ปุ่ม B1 เปลี่ยนขนาดล้อ, LD2 กะพริบตามรอบล้อ | ✅ เสร็จ |
 | แสดงผลผ่าน Serial (USART2 → PC) | ✅ เสร็จ |
 | STM32 ↔ ESP32-S3 (USART1) — ฝั่ง STM32 | ✅ ส่ง telemetry JSON ทุก 0.5 วินาที + รับคำสั่ง ([UART Protocol](#uart-protocol-stm32--esp32-s3)) |
-| ESP32-S3 → Firebase (`esp32/BikeBridge`) | ✅ รับ JSON จาก STM32 แล้วอัปโหลด ⏳ ยังไม่ส่งคำสั่งกลับไป STM32 |
+| ESP32-S3 ↔ Firebase (`esp32/BikeBridge`) | ✅ อัปโหลด telemetry ไป `/bike` + อ่านคำสั่งจาก `/cmd` ตรวจแล้วส่งให้ STM32 คำตอบไป `/ack` ([รายละเอียด](web/README.md#ส่งคำสั่งไปบอร์ด-cmd--esp32--stm32)) |
 | Dashboard (`web/index.html`) | ✅ ดู [web/README.md](web/README.md) |
 
 ---
@@ -216,8 +216,7 @@ ESP32 (`esp32/BikeBridge`) ส่งต่อบรรทัดนี้ขึ�
 | บรรทัดยาวเกิน 63 ตัวอักษร | `{"err":"line too long"}` |
 | ส่งคำสั่งถี่เกิน คำสั่งก่อนหน้ายังไม่ถูกประมวลผล | `{"err":"busy, command dropped"}` |
 
-> ⚠️ คำตอบ `{"ack":...}` / `{"err":...}` มาทาง UART เดียวกับ telemetry ตอนนี้ `BikeBridge.ino` อัปโหลดทุกบรรทัดที่เป็น `{...}`
-> ถ้าจะให้ ESP32 ส่งคำสั่ง ต้องแก้ให้อัปโหลดเฉพาะบรรทัดที่มี `"speed"` ไม่อย่างนั้นคำตอบจะไปทับข้อมูลใน `/bike`
+> คำตอบ `{"ack":...}` / `{"err":...}` มาทาง UART เดียวกับ telemetry `BikeBridge.ino` จึงแยกบรรทัดที่มี `"speed"` ไป `/bike` ส่วนบรรทัดอื่นไป `/ack`
 
 ### ทดสอบโดยไม่มี ESP32
 
