@@ -9,7 +9,7 @@ STM32 ──USART1 (PA9), JSON ทุก 500 ms──▶ ESP32-S3 ──WiFi, HT
 
 | ส่วน | ไฟล์ |
 |------|------|
-| STM32 ส่ง JSON | `Core/Src/main.c` (บล็อก periodic status print) |
+| STM32 ส่ง JSON | `Core/Src/main.c` (`link_send_telemetry()`) |
 | ESP32 ส่งต่อขึ้น Firebase | `esp32/BikeBridge/BikeBridge.ino` |
 | หน้าเว็บ | `web/index.html` |
 
@@ -45,7 +45,7 @@ STM32 ──USART1 (PA9), JSON ทุก 500 ms──▶ ESP32-S3 ──WiFi, HT
 |---|---|---|
 | PA9 (D8) USART1 TX | GPIO18 (RX) | ข้อมูลไป ESP32 |
 | GND | GND | **ต้องต่อกราวด์ร่วม** |
-| PA10 (D2) USART1 RX | GPIO17 (TX) | ไม่บังคับ เผื่อส่งคำสั่งกลับในอนาคต |
+| PA10 (D2) USART1 RX | GPIO17 (TX) | ไม่บังคับ ใช้ส่งคำสั่งกลับไป STM32 (ดู UART Protocol ใน README หลัก) |
 
 ทั้งสองบอร์ดใช้ลอจิก 3.3V ต่อตรงได้ ไม่ต้องใช้ level shifter
 
@@ -82,7 +82,9 @@ STM32 ──USART1 (PA9), JSON ทุก 500 ms──▶ ESP32-S3 ──WiFi, HT
 | `wheel`  | เส้นรอบวงล้อ mm                             | `wheel_circ_mm()`       |
 | `bpm`    | ชีพจร (0 = กำลังวัด)                         | `hr_bpm`                |
 | `finger` | 1 = มีนิ้วบนเซนเซอร์                         | `hr_finger`             |
-| `led`    | `"RED"` / `"GREEN"` สถานะ KY-011            | `too_fast`              |
+| `led`    | `"RED"` / `"GREEN"` / `"OFF"` สถานะ KY-011  | `apply_led()`           |
+| `limit`  | speed limit km/h (ไฟแดงเมื่อเร็วเกิน)         | `speed_limit_kmh`       |
+| `mode`   | โหมดไฟ `"AUTO"` / `"RED"` / `"GREEN"` / `"OFF"` | `led_mode`           |
 | `t`      | เวลาเซิร์ฟเวอร์ ESP32 ส่ง `{".sv":"timestamp"}` แล้ว Firebase แปลงเป็นเวลาจริง ใช้เช็กว่าบอร์ดยังออนไลน์ (ไม่มีข้อมูลใหม่ 10 วิ = offline) | ESP32 |
 
 ## แก้ปัญหา

@@ -22,6 +22,9 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <ctype.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -31,6 +34,15 @@ typedef struct
   const char *name;       // tyre size printed on the tyre wall
   uint16_t    circ_mm;    // wheel circumference in millimetres
 } WheelPreset;
+
+/* KY011 behaviour, can be changed by the ESP32 with "LED <mode>" */
+typedef enum
+{
+  LED_AUTO = 0,           // red above speed limit, green otherwise
+  LED_FORCE_RED,
+  LED_FORCE_GREEN,
+  LED_FORCE_OFF,
+} LedMode;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -42,7 +54,9 @@ typedef struct
 #define B1_DEBOUNCE_MS     250U            // ignore button bounces
 #define LD2_BLINK_MS       50U             // LD2 flash length per wheel pulse
 #define PRINT_PERIOD_MS    500U            // how often to print status
-#define SPEED_LIMIT_KMH    25U             // above this speed KY011 turns red
+#define SPEED_LIMIT_KMH    25U             // default speed limit (ESP32 can change it with "LIMIT n")
+#define SPEED_LIMIT_MIN    5U              // allowed range for "LIMIT n"
+#define SPEED_LIMIT_MAX    99U
 #define LED_BRIGHTNESS     999U            // KY011 PWM duty when on (0-999)
 
 /* KY039 heart-rate processing (100 samples/s from TIM2-triggered ADC) */
@@ -53,11 +67,22 @@ typedef struct
 #define HR_REFRACTORY_MS   300U            // ignore beats closer than this (max 200 bpm)
 #define HR_MAX_IBI_MS      1500U           // beats further apart are ignored (min 40 bpm)
 #define HR_TIMEOUT_MS      3000U           // no beat for 3 s -> bpm = 0
+
+/* USART1 link to ESP32-S3 (115200 8N1, one text line per message, ends with '\n') */
+#define LINK_TX_PERIOD_MS  500U            // how often telemetry JSON is sent (ESP32 uploads the newest once per second)
+#define LINK_RX_BUF_LEN    64U             // longest command line accepted (incl. '\0')
+#define LINK_TX_BUF_LEN    160U            // longest line sent (incl. '\n')
+#define LINK_REPLY_WAIT_MS 20U             // max wait for previous TX before sending a reply
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
-
+/* Link debug log on USART2; silent in plot mode so the Serial Plotter stays clean */
+#if HR_PLOT_MODE
+#define LINK_LOG(...)      ((void)0)
+#else
+#define LINK_LOG(...)      printf(__VA_ARGS__)
+#endif
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -99,6 +124,20 @@ volatile uint8_t  hr_new_sample = 0;       // set every ADC sample (used by plot
 
 volatile uint8_t  ld2_on = 0;              // 1 while LD2 is flashing for a wheel pulse
 volatile uint32_t ld2_on_ms = 0;
+
+volatile uint8_t  speed_limit_kmh = SPEED_LIMIT_KMH;  // KY011 turns red above this (AUTO mode)
+volatile LedMode  led_mode = LED_AUTO;
+static const char *const led_mode_names[] = { "AUTO", "RED", "GREEN", "OFF" };
+
+/* USART1 <-> ESP32 link */
+static uint8_t    link_rx_byte;                    // HAL receives one byte at a time into this
+static char       link_rx_line[LINK_RX_BUF_LEN];   // line being received (ISR only)
+static uint8_t    link_rx_len = 0;
+static uint8_t    link_rx_overflow = 0;            // current line is too long, drop it
+static char       link_cmd[LINK_RX_BUF_LEN];       // complete line handed to the main loop
+volatile uint8_t  link_cmd_ready = 0;              // 1 = link_cmd holds a new command
+volatile uint8_t  link_rx_error = 0;               // 1 = line too long, 2 = command dropped (busy)
+static char       link_tx_buf[LINK_TX_BUF_LEN];    // must stay valid while HAL sends it (IT mode)
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -257,6 +296,242 @@ static uint32_t speed_kmh_x10(void)
   /* km/h = (circ_mm / 1000) / (period_us / 1e6) * 3.6 = circ_mm * 3600 / period_us */
   return (uint32_t)(((uint64_t)wheel_circ_mm() * 36000ULL) / period);
 }
+
+/* Drive KY011 from the LED mode and current speed; returns the colour now shown */
+static const char *apply_led(uint32_t spd_x10)
+{
+  uint8_t red = 0, green = 0;
+
+  switch (led_mode)
+  {
+    case LED_AUTO:
+      red   = (spd_x10 > speed_limit_kmh * 10U);
+      green = !red;
+      break;
+    case LED_FORCE_RED:   red = 1;   break;
+    case LED_FORCE_GREEN: green = 1; break;
+    default:              break;     // LED_FORCE_OFF
+  }
+  __HAL_TIM_SET_COMPARE(&htim3, KY011_RED_CH,   red   ? LED_BRIGHTNESS : 0);
+  __HAL_TIM_SET_COMPARE(&htim3, KY011_GREEN_CH, green ? LED_BRIGHTNESS : 0);
+  return red ? "RED" : (green ? "GREEN" : "OFF");
+}
+
+/* ========================= USART1 link to ESP32 ========================= */
+
+/* Send one line to the ESP32 (adds '\n'). Uses interrupt TX so the main loop
+ * is not blocked while bytes go out. If the previous line is still being sent,
+ * wait up to wait_ms for it; returns 0 if the line could not be sent. */
+static uint8_t link_send(const char *line, uint32_t wait_ms)
+{
+  uint32_t start = HAL_GetTick();
+  while (huart1.gState != HAL_UART_STATE_READY)
+  {
+    if (HAL_GetTick() - start >= wait_ms)
+      return 0;
+  }
+
+  size_t len = strlen(line);
+  if (len > sizeof(link_tx_buf) - 1)
+    len = sizeof(link_tx_buf) - 1;               // keep room for '\n'
+  memcpy(link_tx_buf, line, len);
+  link_tx_buf[len++] = '\n';
+  return HAL_UART_Transmit_IT(&huart1, (uint8_t *)link_tx_buf, (uint16_t)len) == HAL_OK;
+}
+
+/* Reply to a command and log it on USART2 */
+static void link_reply(const char *json)
+{
+  if (!link_send(json, LINK_REPLY_WAIT_MS))
+    LINK_LOG("[LINK] reply dropped (TX busy)\r\n");
+  LINK_LOG("[LINK] -> %s\r\n", json);
+}
+
+/* Telemetry line; the ESP32 (esp32/BikeBridge) forwards it to Firebase /bike for web/index.html.
+ * Field names must match what the dashboard reads, e.g.
+ * {"speed":18.4,"dist":0.42,"rev":201,"wheel":2105,"bpm":96,"finger":1,"led":"GREEN","limit":25,"mode":"AUTO"} */
+static void link_send_telemetry(void)
+{
+  static char line[LINK_TX_BUF_LEN];
+  uint32_t spd  = speed_kmh_x10();
+  uint32_t dist = distance_mm / 10000U;          // 0.01 km units
+  const char *led = apply_led(spd);
+
+  snprintf(line, sizeof(line),
+           "{\"speed\":%lu.%lu,\"dist\":%lu.%02lu,\"rev\":%lu,\"wheel\":%u,\"bpm\":%u,\"finger\":%u,"
+           "\"led\":\"%s\",\"limit\":%u,\"mode\":\"%s\"}",
+           spd / 10, spd % 10,
+           dist / 100, dist % 100,
+           ky021_count,
+           (unsigned)wheel_circ_mm(),
+           (unsigned)hr_bpm, (unsigned)hr_finger,
+           led, (unsigned)speed_limit_kmh, led_mode_names[led_mode]);
+  link_send(line, 0);                            // skip this round if still sending the last one
+}
+
+/* Parse a whole unsigned decimal number; returns 1 on success */
+static uint8_t parse_uint(const char *s, uint32_t *out)
+{
+  char *end;
+  if (*s < '0' || *s > '9')
+    return 0;
+  unsigned long v = strtoul(s, &end, 10);
+  if (*end != '\0')
+    return 0;
+  *out = (uint32_t)v;
+  return 1;
+}
+
+/* Handle one command line from the ESP32 (case-insensitive):
+ *   PING | RESET | LIMIT <5-99> | WHEEL <1-5> | LED <AUTO|RED|GREEN|OFF> */
+static void link_handle_command(char *cmd)
+{
+  static char reply[96];
+
+  /* upper-case, trim spaces at both ends */
+  for (char *p = cmd; *p; p++)
+    *p = (char)toupper((unsigned char)*p);
+  while (*cmd == ' ')
+    cmd++;
+  size_t n = strlen(cmd);
+  while (n > 0 && cmd[n - 1] == ' ')
+    cmd[--n] = '\0';
+  if (n == 0)
+    return;                                      // empty line, ignore
+
+  LINK_LOG("[LINK] <- %s\r\n", cmd);
+
+  /* split "NAME ARG" */
+  const char *arg = "";
+  char *sp = strchr(cmd, ' ');
+  if (sp)
+  {
+    *sp = '\0';
+    arg = sp + 1;
+    while (*arg == ' ')
+      arg++;
+  }
+
+  uint32_t v;
+  if (strcmp(cmd, "PING") == 0)
+  {
+    snprintf(reply, sizeof(reply), "{\"ack\":\"PONG\"}");
+  }
+  else if (strcmp(cmd, "RESET") == 0)
+  {
+    __disable_irq();                             // KY021 ISR also writes these
+    distance_mm = 0;
+    ky021_count = 0;
+    __enable_irq();
+    snprintf(reply, sizeof(reply), "{\"ack\":\"RESET\"}");
+  }
+  else if (strcmp(cmd, "LIMIT") == 0)
+  {
+    if (parse_uint(arg, &v) && v >= SPEED_LIMIT_MIN && v <= SPEED_LIMIT_MAX)
+    {
+      speed_limit_kmh = (uint8_t)v;
+      apply_led(speed_kmh_x10());
+      snprintf(reply, sizeof(reply), "{\"ack\":\"LIMIT\",\"limit\":%u}", (unsigned)speed_limit_kmh);
+    }
+    else
+    {
+      snprintf(reply, sizeof(reply), "{\"err\":\"LIMIT needs %u-%u\"}",
+               SPEED_LIMIT_MIN, SPEED_LIMIT_MAX);
+    }
+  }
+  else if (strcmp(cmd, "WHEEL") == 0)
+  {
+    if (parse_uint(arg, &v) && v >= 1 && v <= WHEEL_PRESET_COUNT)
+    {
+      wheel_idx = (uint8_t)(v - 1);
+      print_wheel();
+      snprintf(reply, sizeof(reply), "{\"ack\":\"WHEEL\",\"wheel\":%u}", (unsigned)wheel_circ_mm());
+    }
+    else
+    {
+      snprintf(reply, sizeof(reply), "{\"err\":\"WHEEL needs 1-%u\"}", (unsigned)WHEEL_PRESET_COUNT);
+    }
+  }
+  else if (strcmp(cmd, "LED") == 0)
+  {
+    int mode = -1;
+    for (int i = 0; i < 4; i++)
+      if (strcmp(arg, led_mode_names[i]) == 0)
+        mode = i;
+
+    if (mode >= 0)
+    {
+      led_mode = (LedMode)mode;
+      const char *led = apply_led(speed_kmh_x10());
+      snprintf(reply, sizeof(reply), "{\"ack\":\"LED\",\"mode\":\"%s\",\"led\":\"%s\"}",
+               led_mode_names[led_mode], led);
+    }
+    else
+    {
+      snprintf(reply, sizeof(reply), "{\"err\":\"LED needs AUTO/RED/GREEN/OFF\"}");
+    }
+  }
+  else
+  {
+    snprintf(reply, sizeof(reply), "{\"err\":\"unknown command\"}");
+  }
+
+  link_reply(reply);
+}
+
+/* USART1 RX: one byte arrived. Collect bytes until '\n' or '\r',
+ * then hand the line to the main loop (parsing in an ISR would be too slow). */
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance == USART1)
+  {
+    char c = (char)link_rx_byte;
+
+    if (c == '\n' || c == '\r')
+    {
+      if (link_rx_overflow)
+      {
+        link_rx_error = 1;                       // line too long
+      }
+      else if (link_rx_len > 0)
+      {
+        if (link_cmd_ready)
+        {
+          link_rx_error = 2;                     // main loop has not taken the last one yet
+        }
+        else
+        {
+          memcpy(link_cmd, link_rx_line, link_rx_len);
+          link_cmd[link_rx_len] = '\0';
+          link_cmd_ready = 1;
+        }
+      }
+      link_rx_len = 0;
+      link_rx_overflow = 0;
+    }
+    else if (link_rx_len < LINK_RX_BUF_LEN - 1)
+    {
+      link_rx_line[link_rx_len++] = c;
+    }
+    else
+    {
+      link_rx_overflow = 1;
+    }
+
+    HAL_UART_Receive_IT(&huart1, &link_rx_byte, 1);   // wait for the next byte
+  }
+}
+
+/* USART1 error (noise, framing, overrun): drop the partial line and keep receiving */
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance == USART1)
+  {
+    link_rx_len = 0;
+    link_rx_overflow = 0;
+    HAL_UART_Receive_IT(&huart1, &link_rx_byte, 1);   // returns BUSY if RX is still running, that's fine
+  }
+}
 /* USER CODE END 0 */
 
 /**
@@ -302,9 +577,11 @@ int main(void)
   __HAL_TIM_SET_COMPARE(&htim3, KY011_GREEN_CH, LED_BRIGHTNESS); // default: green on
   HAL_ADC_Start_IT(&hadc1);                    // ADC waits for TIM2 trigger
   HAL_TIM_Base_Start(&htim2);                  // start triggering ADC at 100 Hz
+  HAL_UART_Receive_IT(&huart1, &link_rx_byte, 1);  // start listening to the ESP32
   printf("\r\nBike computer boot OK\r\n");
   printf("Press blue button B1 to change wheel size\r\n");
   printf("Speed limit: %u km/h (KY011 red above, green otherwise)\r\n", SPEED_LIMIT_KMH);
+  printf("ESP32 link: USART1 115200 8N1 (PA9 TX, PA10 RX), telemetry every %u ms\r\n", LINK_TX_PERIOD_MS);
   print_wheel();
   /* USER CODE END 2 */
 
@@ -332,6 +609,27 @@ int main(void)
       ld2_on = 0;
     }
 
+    /* --- ESP32 link: report RX problems, run a received command --- */
+    if (link_rx_error)
+    {
+      uint8_t e = link_rx_error;
+      link_rx_error = 0;
+      link_reply(e == 1 ? "{\"err\":\"line too long\"}" : "{\"err\":\"busy, command dropped\"}");
+    }
+    if (link_cmd_ready)
+    {
+      link_handle_command(link_cmd);
+      link_cmd_ready = 0;                       // ISR may now hand over the next line
+    }
+
+    /* --- ESP32 link: periodic telemetry --- */
+    static uint32_t last_link_ms = 0;
+    if (now - last_link_ms >= LINK_TX_PERIOD_MS)
+    {
+      last_link_ms = now;
+      link_send_telemetry();
+    }
+
 #if HR_PLOT_MODE
     /* --- Serial Plotter mode: "signal,threshold" every ADC sample --- */
     if (hr_new_sample)
@@ -349,10 +647,8 @@ int main(void)
 
       uint32_t spd  = speed_kmh_x10();
 
-      /* KY011 speed warning: red when faster than SPEED_LIMIT_KMH, otherwise green */
-      uint8_t too_fast = (spd > SPEED_LIMIT_KMH * 10U);
-      __HAL_TIM_SET_COMPARE(&htim3, KY011_RED_CH,   too_fast ? LED_BRIGHTNESS : 0);
-      __HAL_TIM_SET_COMPARE(&htim3, KY011_GREEN_CH, too_fast ? 0 : LED_BRIGHTNESS);
+      /* KY011: AUTO = red when faster than speed_limit_kmh, otherwise green */
+      const char *led = apply_led(spd);
 
       uint32_t dist = distance_mm / 10000U;                       // 0.01 km units
 #if !HR_PLOT_MODE
@@ -361,22 +657,18 @@ int main(void)
       else if (hr_bpm == 0) snprintf(hr_txt, sizeof(hr_txt), "measuring...");
       else                  snprintf(hr_txt, sizeof(hr_txt), "%u bpm", hr_bpm);
 
-      printf("Wheel %u mm | Speed %lu.%lu km/h | Dist %lu.%02lu km | Rev %lu | LED %s | HR %s (sig %d, raw %u)\r\n",
+      printf("Wheel %u mm | Speed %lu.%lu km/h | Dist %lu.%02lu km | Rev %lu | LED %s (%s, limit %u) | HR %s (sig %d, raw %u)\r\n",
              wheel_circ_mm(),
              spd / 10, spd % 10,
              dist / 100, dist % 100,
              ky021_count,
-             too_fast ? "RED" : "GREEN",
+             led, led_mode_names[led_mode], (unsigned)speed_limit_kmh,
              hr_txt, hr_signal, ky039_raw);
+#else
+      (void)led;
+      (void)dist;
 #endif
-
-      /* --- one JSON line to the ESP32 (USART1 TX = PA9 / D8), which forwards it to Firebase --- */
-      char json[160];
-      int n = snprintf(json, sizeof(json),
-                       "{\"speed\":%lu.%lu,\"dist\":%lu.%02lu,\"rev\":%lu,\"wheel\":%u,\"bpm\":%u,\"finger\":%u,\"led\":\"%s\"}\n",
-                       spd / 10, spd % 10, dist / 100, dist % 100, ky021_count,
-                       wheel_circ_mm(), hr_bpm, hr_finger, too_fast ? "RED" : "GREEN");
-      HAL_UART_Transmit(&huart1, (uint8_t *)json, n, 50);
+      /* the JSON line for the ESP32 / Firebase is sent by link_send_telemetry() above */
     }
   }
   /* USER CODE END 3 */
