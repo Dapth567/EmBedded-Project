@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 720" width="1050" height="720" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect x="0" y="0" width="1050" height="720" fill="#ffffff"/>
+
+  <!-- ===== USB / PC ===== -->
+  <text x="530" y="22" font-size="13" text-anchor="middle" fill="#333">ST-LINK USB → PC · USART2 (PA2 TX / PA3 RX) · 115200 8N1 · printf</text>
+  <rect x="495" y="34" width="70" height="22" rx="3" fill="#9aa0a6" stroke="#5f6368"/>
+
+  <!-- ===== NUCLEO board ===== -->
+  <rect x="230" y="50" width="590" height="200" rx="10" fill="#e8f0e8" stroke="#2f5d34" stroke-width="2"/>
+  <text x="250" y="78" font-size="18" font-weight="bold" fill="#1b3a1f">NUCLEO-F411RE</text>
+  <text x="250" y="97" font-size="12" fill="#3c5a40">STM32F411RET6 · SYSCLK 84 MHz (HSI + PLL)</text>
+
+  <rect x="470" y="105" width="120" height="80" rx="4" fill="#2b2b2b"/>
+  <text x="530" y="142" font-size="13" text-anchor="middle" fill="#fff">STM32F411RE</text>
+  <text x="530" y="160" font-size="11" text-anchor="middle" fill="#bbb">LQFP64</text>
+
+  <!-- B1 -->
+  <circle cx="300" cy="145" r="15" fill="#1e5bd8" stroke="#123a8c" stroke-width="2"/>
+  <text x="300" y="182" font-size="12" text-anchor="middle" fill="#1b3a1f">B1 · PC13</text>
+  <text x="300" y="196" font-size="10" text-anchor="middle" fill="#55705a">change wheel size</text>
+
+  <!-- LD2 -->
+  <rect x="690" y="137" width="20" height="14" rx="2" fill="#35c759" stroke="#1d7a35"/>
+  <text x="700" y="182" font-size="12" text-anchor="middle" fill="#1b3a1f">LD2 · PA5</text>
+  <text x="700" y="196" font-size="10" text-anchor="middle" fill="#55705a">blink per wheel rev</text>
+
+  <!-- header strip -->
+  <rect x="260" y="208" width="550" height="40" rx="3" fill="#2b2b2b"/>
+  <g font-size="11" text-anchor="middle" fill="#ffffff">
+    <text x="290" y="223">A0</text><text x="290" y="238">PA0</text>
+    <text x="360" y="223">D7</text><text x="360" y="238">PA8</text>
+    <text x="430" y="223">3V3</text>
+    <text x="480" y="223">GND</text>
+    <text x="540" y="223">D5</text><text x="540" y="238">PB4</text>
+    <text x="580" y="223">D4</text><text x="580" y="238">PB5</text>
+  </g>
+  <g font-size="11" text-anchor="middle" fill="#b9a7d6">
+    <text x="750" y="223">D8</text><text x="750" y="238">PA9</text>
+    <text x="790" y="223">D2</text><text x="790" y="238">PA10</text>
+  </g>
+  <g fill="#c9a227" stroke="#7a6214">
+    <rect x="285" y="248" width="10" height="9"/>
+    <rect x="355" y="248" width="10" height="9"/>
+    <rect x="425" y="248" width="10" height="9"/>
+    <rect x="475" y="248" width="10" height="9"/>
+    <rect x="535" y="248" width="10" height="9"/>
+    <rect x="575" y="248" width="10" height="9"/>
+    <rect x="745" y="248" width="10" height="9"/>
+    <rect x="785" y="248" width="10" height="9"/>
+  </g>
+
+  <!-- ===== Power buses ===== -->
+  <text x="132" y="344" font-size="12" text-anchor="end" fill="#d62728" font-weight="bold">3V3</text>
+  <text x="132" y="374" font-size="12" text-anchor="end" fill="#222" font-weight="bold">GND</text>
+  <path d="M140 340 H440" stroke="#d62728" stroke-width="3" fill="none"/>
+  <path d="M140 370 H740" stroke="#222" stroke-width="3" fill="none"/>
+  <path d="M740 370 H1000" stroke="#222" stroke-width="2" stroke-dasharray="7 5" fill="none"/>
+
+  <!-- board power drops -->
+  <path d="M430 257 V340" stroke="#d62728" stroke-width="3" fill="none"/>
+  <path d="M480 257 V370" stroke="#222" stroke-width="3" fill="none"/>
+
+  <!-- ===== Signal wires ===== -->
+  <g fill="none" stroke-width="3" stroke-linejoin="round">
+    <path d="M290 257 V290 H100 V464" stroke="#e67e22"/>
+    <path d="M360 257 V300 H340 V464" stroke="#1f77b4"/>
+    <path d="M540 257 V300 H600 V464" stroke="#c2185b"/>
+    <path d="M580 257 V280 H660 V464" stroke="#2e9d4f"/>
+  </g>
+  <g fill="none" stroke="#8e44ad" stroke-width="2.5" stroke-dasharray="8 5" stroke-linejoin="round">
+    <path d="M750 257 V310 H870 V464"/>
+    <path d="M790 257 V290 H940 V464"/>
+  </g>
+  <g font-size="11" fill="#555">
+    <text x="196" y="284" text-anchor="middle" fill="#b35f12">analog</text>
+    <text x="620" y="295" fill="#c2185b">PWM R</text>
+    <text x="668" y="275" fill="#2e9d4f">PWM G</text>
+    <text x="800" y="305" fill="#8e44ad">TX→RX</text>
+    <text x="880" y="285" fill="#8e44ad">RX←TX</text>
+  </g>
+
+  <!-- module power drops -->
+  <g fill="none" stroke-width="3">
+    <path d="M160 464 V340" stroke="#d62728"/>
+    <path d="M220 464 V370" stroke="#222"/>
+    <path d="M400 464 V340" stroke="#d62728"/>
+    <path d="M460 464 V370" stroke="#222"/>
+    <path d="M720 464 V370" stroke="#222"/>
+  </g>
+  <path d="M1000 464 V370" stroke="#222" stroke-width="2" stroke-dasharray="7 5" fill="none"/>
+
+  <!-- junction dots -->
+  <g>
+    <circle cx="430" cy="340" r="5" fill="#d62728"/>
+    <circle cx="160" cy="340" r="5" fill="#d62728"/>
+    <circle cx="400" cy="340" r="5" fill="#d62728"/>
+    <circle cx="480" cy="370" r="5" fill="#222"/>
+    <circle cx="220" cy="370" r="5" fill="#222"/>
+    <circle cx="460" cy="370" r="5" fill="#222"/>
+    <circle cx="720" cy="370" r="5" fill="#222"/>
+    <circle cx="1000" cy="370" r="5" fill="#fff" stroke="#222" stroke-width="2"/>
+  </g>
+
+  <!-- ===== Modules ===== -->
+  <!-- KY-039 -->
+  <rect x="60" y="470" width="200" height="140" rx="6" fill="#fdf1e4" stroke="#b35f12" stroke-width="2"/>
+  <g fill="#c9a227" stroke="#7a6214">
+    <rect x="95" y="462" width="10" height="9"/><rect x="155" y="462" width="10" height="9"/><rect x="215" y="462" width="10" height="9"/>
+  </g>
+  <g font-size="12" text-anchor="middle" fill="#333"><text x="100" y="490">S</text><text x="160" y="490">+</text><text x="220" y="490">−</text></g>
+  <text x="160" y="522" font-size="16" font-weight="bold" text-anchor="middle" fill="#7a3f0a">KY-039</text>
+  <text x="160" y="541" font-size="12" text-anchor="middle" fill="#333">Heartbeat sensor</text>
+  <text x="160" y="557" font-size="11" text-anchor="middle" fill="#555">IR LED + phototransistor</text>
+  <text x="160" y="586" font-size="11" text-anchor="middle" fill="#333">S → A0 (PA0) · ADC1_IN0</text>
+  <text x="160" y="601" font-size="11" text-anchor="middle" fill="#555">100 Hz via TIM2 TRGO</text>
+
+  <!-- KY-021 -->
+  <rect x="300" y="470" width="200" height="140" rx="6" fill="#e6f0fa" stroke="#1f77b4" stroke-width="2"/>
+  <g fill="#c9a227" stroke="#7a6214">
+    <rect x="335" y="462" width="10" height="9"/><rect x="395" y="462" width="10" height="9"/><rect x="455" y="462" width="10" height="9"/>
+  </g>
+  <g font-size="12" text-anchor="middle" fill="#333"><text x="340" y="490">S</text><text x="400" y="490">+</text><text x="460" y="490">−</text></g>
+  <text x="400" y="522" font-size="16" font-weight="bold" text-anchor="middle" fill="#124a73">KY-021</text>
+  <text x="400" y="541" font-size="12" text-anchor="middle" fill="#333">Mini reed switch</text>
+  <text x="400" y="557" font-size="11" text-anchor="middle" fill="#555">magnet on wheel spoke</text>
+  <text x="400" y="586" font-size="11" text-anchor="middle" fill="#333">S → D7 (PA8) · EXTI8</text>
+  <text x="400" y="601" font-size="11" text-anchor="middle" fill="#555">falling edge, pull-up</text>
+
+  <!-- KY-011 -->
+  <rect x="560" y="470" width="200" height="140" rx="6" fill="#f3eaf0" stroke="#c2185b" stroke-width="2"/>
+  <g fill="#c9a227" stroke="#7a6214">
+    <rect x="595" y="462" width="10" height="9"/><rect x="655" y="462" width="10" height="9"/><rect x="715" y="462" width="10" height="9"/>
+  </g>
+  <g font-size="12" text-anchor="middle" fill="#333"><text x="600" y="490">R</text><text x="660" y="490">G</text><text x="720" y="490">−</text></g>
+  <text x="660" y="522" font-size="16" font-weight="bold" text-anchor="middle" fill="#7d0f3a">KY-011</text>
+  <text x="660" y="541" font-size="12" text-anchor="middle" fill="#333">2-color LED (common GND)</text>
+  <text x="660" y="557" font-size="11" text-anchor="middle" fill="#555">red = over speed limit</text>
+  <text x="660" y="586" font-size="11" text-anchor="middle" fill="#333">R → D5 (PB4) · TIM3_CH1</text>
+  <text x="660" y="601" font-size="11" text-anchor="middle" fill="#333">G → D4 (PB5) · TIM3_CH2</text>
+
+  <!-- ESP32-S3 (planned) -->
+  <rect x="840" y="470" width="180" height="140" rx="6" fill="#f7f3fb" stroke="#8e44ad" stroke-width="2" stroke-dasharray="8 5"/>
+  <g fill="#ffffff" stroke="#8e44ad" stroke-dasharray="3 2">
+    <rect x="865" y="462" width="10" height="9"/><rect x="935" y="462" width="10" height="9"/><rect x="995" y="462" width="10" height="9"/>
+  </g>
+  <g font-size="12" text-anchor="middle" fill="#6c3483"><text x="870" y="490">RX</text><text x="940" y="490">TX</text><text x="1000" y="490">GND</text></g>
+  <text x="930" y="522" font-size="16" font-weight="bold" text-anchor="middle" fill="#6c3483">ESP32-S3</text>
+  <text x="930" y="541" font-size="12" text-anchor="middle" fill="#6c3483">WiFi bridge (NodeMCU)</text>
+  <text x="930" y="557" font-size="11" text-anchor="middle" fill="#8e44ad" font-style="italic">PLANNED · not wired yet</text>
+  <text x="930" y="586" font-size="11" text-anchor="middle" fill="#6c3483">USART1 · 115200 8N1</text>
+  <text x="930" y="601" font-size="11" text-anchor="middle" fill="#6c3483">PA9 TX → RX · PA10 RX ← TX</text>
+
+  <!-- ===== Legend ===== -->
+  <g font-size="12" fill="#333">
+    <line x1="60" y1="650" x2="90" y2="650" stroke="#d62728" stroke-width="3"/><text x="98" y="654">3V3</text>
+    <line x1="140" y1="650" x2="170" y2="650" stroke="#222" stroke-width="3"/><text x="178" y="654">GND</text>
+    <line x1="225" y1="650" x2="255" y2="650" stroke="#e67e22" stroke-width="3"/><text x="263" y="654">Analog in</text>
+    <line x1="335" y1="650" x2="365" y2="650" stroke="#1f77b4" stroke-width="3"/><text x="373" y="654">Digital in (EXTI)</text>
+    <line x1="485" y1="650" x2="515" y2="650" stroke="#c2185b" stroke-width="3"/>
+    <line x1="515" y1="650" x2="545" y2="650" stroke="#2e9d4f" stroke-width="3"/><text x="553" y="654">PWM out</text>
+    <line x1="630" y1="650" x2="660" y2="650" stroke="#8e44ad" stroke-width="2.5" stroke-dasharray="8 5"/><text x="668" y="654">UART (planned)</text>
+    <circle cx="800" cy="650" r="5" fill="#222"/><text x="812" y="654">= connected junction</text>
+  </g>
+  <text x="60" y="682" font-size="11" fill="#555">Crossing wires without a dot are NOT connected. All modules are powered from 3V3 (PA0 is not 5 V tolerant in analog mode).</text>
+  <text x="60" y="700" font-size="11" fill="#555">Module pin order may differ between vendors — check the silkscreen (S / + / −, R / G / −) before wiring.</text>
+</svg>
