@@ -143,4 +143,16 @@ Start-Sleep 3; Invoke-RestMethod -Uri "https://<db>/ack.json?auth=<secret>"
 | Serial Monitor ไม่มี `PUT` เลย | ESP32 ไม่ได้รับข้อมูลจาก STM32 เช็กว่าต่อสาย PA9→GPIO18 และต่อ GND ร่วมกันแล้ว |
 | `PUT 401` | `DB_SECRET` ผิด |
 | `PUT -1` หรือเลขติดลบ | WiFi หลุด หรือ `DB_URL` ผิด |
-| ไม่ขึ้น `WiFi OK` | ชื่อหรือรหัส WiFi ผิด หรือเป็น WiFi 5 GHz |
+| ไม่ขึ้น `WiFi OK` | ดูบรรทัดที่ ESP32 พิมพ์ตอนบูตและทุก 5 วินาที (ตารางด้านล่าง) |
+| พิมพ์ `PING` ใน Serial Monitor แล้วไม่มี `STM32 reply` | สาย D8→GPIO18 หลุดหรือเสียบผิดขา (ขา `RX`/`TX` บนบอร์ด ESP32 คือ GPIO44/43 ไม่ใช่ขาที่ใช้) |
+
+### ESP32 ต่อ WiFi ไม่ติด
+ตอนบูต `BikeBridge` จะสแกน WiFi แล้วพิมพ์รายชื่อเครือข่าย 2.4 GHz ที่เห็น บอกว่าเจอ `WIFI_SSID` หรือไม่
+และพิมพ์ความยาวของ `WIFI_PASS` (ไม่พิมพ์ตัวรหัส) ระหว่างที่ยังต่อไม่ติดจะพิมพ์ `WiFi: ..., last reason N (...)` ทุก 5 วินาที
+
+| เห็นอะไร | สาเหตุ / วิธีแก้ |
+|---|---|
+| `NOT FOUND` | ชื่อไม่ตรงทุกตัวอักษร หรือเป็น 5 GHz (iPhone เปิด Maximize Compatibility, Android ตั้ง band 2.4 GHz) |
+| `WIFI_PASS: .. chars` ไม่เท่ารหัสจริง หรือมีคำเตือน `SPACE` / `NON-ENGLISH` | แก้รหัสใน `secrets.h` (ตัว `"` และ `\` ต้องเขียนเป็น `\"` และ `\\`) |
+| `reason 15 (4WAY_HANDSHAKE_TIMEOUT)` ทั้งที่รหัสถูกและสัญญาณแรง | router ตั้งความปลอดภัยแบบที่ ESP32 เข้าไม่ได้ ใช้ hotspot มือถือแทน (เจอกับ router True ที่บ้าน) |
+| สัญญาณต่ำกว่าประมาณ -80 dBm | ย้ายบอร์ดเข้าใกล้ router / มือถือ |

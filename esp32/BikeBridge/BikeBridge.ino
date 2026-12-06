@@ -32,14 +32,56 @@ String usbLine;                         // command being typed in the Serial Mon
 String latestReply, replyCmd;           // reply waiting for upload to /ack, and the command it answers
 String lastCmdId;                       // id of the last /cmd handled
 bool   cmdIdKnown = false;              // false until /cmd has been read once
-uint32_t lastUploadMs = 0, lastPollMs = 0;
+uint32_t lastUploadMs = 0, lastPollMs = 0, lastWifiLogMs = 0;
+volatile uint8_t wifiFailReason = 0;    // last WiFi disconnect reason, set by the WiFi event task
+
+/* WiFi diagnostics: list the 2.4 GHz networks the ESP32 can see and say whether WIFI_SSID is one of them */
+void listNetworks() {
+  Serial.println("Scanning WiFi...");
+  int n = WiFi.scanNetworks();
+  bool found = false;
+  for (int i = 0; i < n; i++) {
+    Serial.printf("  %-32s ch %2ld  %4ld dBm\n", WiFi.SSID(i).c_str(), (long)WiFi.channel(i), (long)WiFi.RSSI(i));
+    if (WiFi.SSID(i) == WIFI_SSID) found = true;
+  }
+  Serial.printf("%d networks found. WIFI_SSID \"%s\" (%u chars): %s\n", n, WIFI_SSID, (unsigned)strlen(WIFI_SSID),
+                found ? "FOUND" : "NOT FOUND - check the name exactly, and that it is 2.4 GHz");
+  WiFi.scanDelete();
+
+  // check WIFI_PASS without printing it: length, spaces at the ends, non-English characters
+  size_t len = strlen(WIFI_PASS);
+  bool nonAscii = false;
+  for (size_t i = 0; i < len; i++)
+    if ((uint8_t)WIFI_PASS[i] < 0x20 || (uint8_t)WIFI_PASS[i] > 0x7E) nonAscii = true;
+  bool edgeSpace = len && (WIFI_PASS[0] == ' ' || WIFI_PASS[len - 1] == ' ');
+  Serial.printf("WIFI_PASS: %u chars%s%s%s\n", (unsigned)len,
+                len < 8 ? ", TOO SHORT (WPA2 needs 8+)" : "",
+                edgeSpace ? ", SPACE at start/end" : "",
+                nonAscii ? ", NON-ENGLISH character (Thai keyboard?)" : "");
+}
+
+const char *wifiStatusText(wl_status_t s) {
+  switch (s) {
+    case WL_NO_SSID_AVAIL:   return "SSID not found";
+    case WL_CONNECT_FAILED:  return "connect failed";
+    case WL_CONNECTION_LOST: return "connection lost";
+    case WL_DISCONNECTED:    return "disconnected, retrying";
+    case WL_IDLE_STATUS:     return "idle";
+    default:                 return "other";
+  }
+}
 
 void setup() {
   Serial.begin(115200);                       // USB log
   Serial1.setRxBufferSize(1024);              // an HTTPS upload blocks ~1 s; keep the UART bytes meanwhile
   Serial1.begin(115200, SERIAL_8N1, STM_RX_PIN, STM_TX_PIN);
   WiFi.mode(WIFI_STA);
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) { wifiFailReason = info.wifi_sta_disconnected.reason; },
+               ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  delay(1500);                                // give the USB Serial Monitor time to reconnect after reset
+  listNetworks();
   WiFi.begin(WIFI_SSID, WIFI_PASS);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);         // lower TX power: avoids brown-out / failed joins on many ESP32-S3 boards
   tls.setInsecure();                          // shortcut: no certificate check, fine for a class demo; pin Google's root CA for real use
   http.setReuse(true);                        // keep the HTTPS connection open between requests
   Serial.println("BikeBridge: waiting for WiFi and STM32 data");
@@ -199,9 +241,18 @@ void pollCommand() {
 
 void loop() {
   static bool online = false;
-  if (!online && WiFi.status() == WL_CONNECTED) {
+  wl_status_t st = WiFi.status();
+  if (!online && st == WL_CONNECTED) {
     online = true;
     Serial.printf("WiFi OK, IP %s\n", WiFi.localIP().toString().c_str());
+  } else if (st != WL_CONNECTED) {
+    online = false;
+    if (millis() - lastWifiLogMs >= 5000) {   // every 5 s while offline: say why
+      lastWifiLogMs = millis();
+      uint8_t r = wifiFailReason;
+      Serial.printf("WiFi: %s, last reason %u (%s)\n", wifiStatusText(st), r,
+                    r ? WiFi.disconnectReasonName((wifi_err_reason_t)r) : "-");
+    }
   }
 
   readStm32();
