@@ -36,7 +36,14 @@ Final Project วิชา Embedded System Lab (Fall 2026)
 
 ## Wiring Diagram
 
-![Wiring diagram](docs/wiring.svg)
+![Hardware wiring diagram](docs/hardware-wiring.svg)
+
+<details>
+<summary>แผนผังแบบ schematic</summary>
+
+![Wiring schematic](docs/wiring.svg)
+
+</details>
 
 <details>
 <summary>แบบ text (สำหรับเปิดดูใน editor)</summary>
