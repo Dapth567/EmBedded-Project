@@ -275,7 +275,8 @@ Wheel 2105 mm | Speed 18.4 km/h | Dist 0.42 km | Rev 201 | LED GREEN (AUTO, limi
 │       └── stm32f4xx_it.c / _hal_msp.c   interrupt handlers, MSP init
 ├── Drivers/            STM32 HAL + CMSIS
 ├── docs/
-│   └── wiring.svg      แผนผังการต่อวงจร
+│   ├── hardware-wiring.svg / .png   ผังต่อสายแบบภาพบอร์ดจริง (ใช้ในรายงาน)
+│   └── wiring.svg      แผนผังการต่อวงจรแบบ schematic
 ├── esp32/BikeBridge/   โค้ด ESP32-S3: รับ JSON จาก STM32 → Firebase
 ├── web/                Dashboard (index.html) + วิธีตั้งค่า Firebase
 ├── FinalProject.ioc    ไฟล์ตั้งค่า STM32CubeMX
